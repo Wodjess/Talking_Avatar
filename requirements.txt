@@ -1,0 +1,8 @@
+# API + queue layer (no ML here — torch/MuseTalk are installed in the Docker image).
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.1
+python-multipart==0.0.20
+celery==5.4.0
+redis==5.2.1

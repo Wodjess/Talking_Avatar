@@ -1,0 +1,91 @@
+# Talking Avatar — redis + api + GPU worker.
+# api and worker share one image (built once) and a shared `data` volume so the
+# API can serve the mp4 the worker produced. Only the worker needs the GPU.
+
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+
+  api:
+    build: .
+    image: talking-avatar:latest
+    env_file:
+      - path: .env
+        required: false   # falls back to app/config.py defaults if absent (Compose >= 2.24)
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    depends_on:
+      - redis
+    volumes:
+      - data:/app/data
+    restart: unless-stopped
+    # F1 LLM-Arena O6: a hung lifespan (Redis-disconnect, blocked import) is
+    # invisible to `restart: unless-stopped` without an explicit healthcheck.
+    # The probe hits the local /health endpoint, which surfaces resolved
+    # engines + F1 surface-availability (PR-X1) — so a 200 is both 'process
+    # alive' AND 'F1 dependencies resolved'. start_period covers lifespan
+    # warm-up (engines, dir creation).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  worker:
+    build: .
+    image: talking-avatar:latest
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      - redis
+    entrypoint: ["/app/docker/worker-entrypoint.sh"]
+    volumes:
+      - data:/app/data
+      - models:/opt/MuseTalk/models
+      - lp-weights:/opt/LivePortrait/pretrained_weights
+      - gfpgan-weights:/opt/gfpgan/weights
+      - xtts-weights:/opt/xtts/model
+      - sadtalker-weights:/opt/SadTalker/checkpoints
+      - hf-cache:/root/.cache/huggingface
+    # GPU access. On standard nvidia-container-toolkit this works as-is.
+    # On rootless Docker + CDI, instead run with:
+    #   docker run --device nvidia.com/gpu=all ...   (see README "GPU on rootless")
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+    # F1 LLM-Arena O6 + BR-E3: celery inspect ping verifies the worker
+    # accepted the task broker connection AND warmed up. The longer
+    # start_period accommodates engine warm-up (XTTS cold load ~9.5 s,
+    # SadTalker first-job ~30 s). Concurrency is `--pool=solo` (set in the
+    # entrypoint at L118) — one task at a time, the only safe pool for a
+    # shared GPU.
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.celery_app:celery_app inspect ping -t 5 >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  redis-data:
+  data:
+  models:
+  lp-weights:
+  gfpgan-weights:
+  xtts-weights:
+  sadtalker-weights:
+  hf-cache:

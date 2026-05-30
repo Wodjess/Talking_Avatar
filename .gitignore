@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Runtime artifacts
+data/audio/*
+data/video/*
+data/uploads/*
+!data/**/.gitkeep
+
+# Model weights (downloaded via scripts/download_models.sh)
+models/
+
+# Vendored MuseTalk clone (cloned in Docker build)
+/opt/
+.DS_Store
+.venv/

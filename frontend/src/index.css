@@ -1,0 +1,107 @@
+@import 'tailwindcss';
+
+@theme {
+  /* Talking Avatar demo design tokens — dark surface + emerald accent, per
+     the mockup in docs/specs/frontend_tz_video_avatar_modal.md. */
+  --color-bg: #0b0d0e;
+  --color-surface: #131517;
+  --color-surface-2: #1a1d20;
+  --color-border: #25282c;
+  --color-fg: #f4f6f8;
+  --color-fg-muted: #9ba1a8;
+  /* Bumped from #6e757c after the combined frontend LLM-Arena A6: the prior
+     value gave ~4.14:1 on bg / ~3.79:1 on surface-2 — both fail WCAG AA for
+     normal text. #8b9298 lands at ~5.0:1 / ~4.7:1 so meta lines / char
+     counters / empty-state copy all clear AA. */
+  --color-fg-faint: #8b9298;
+  --color-accent: #10b981;
+  --color-accent-hover: #34d399;
+  --color-accent-fg: #04150e;
+  --color-danger: #ef4444;
+}
+
+html,
+body,
+#root {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  min-height: 100vh;
+  margin: 0;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  -webkit-font-smoothing: antialiased;
+}
+
+/* A11y: keyboard-only focus ring on every interactive element. Tailwind v4
+   does not ship one by default; without this rule, AvatarCards / chips /
+   QueueFilters / JobRow / Modal buttons have no visible focus. Combined
+   frontend LLM-Arena A19. The textarea separately replaces its outline
+   with a focus:border-(--color-accent) ring, which is also visible. */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* F6-UX-3: native <input type="range"> thumb is ~12-16px (below WCAG 2.5.5
+   24x24 floor) on Safari iOS / Android. Bump the thumb to 24px and the track
+   to 6px so touch users have a real grip target on the Advanced settings
+   sliders. accent-color sets the colour separately. */
+input[type="range"] {
+  height: 24px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  background: var(--color-border);
+  border-radius: 3px;
+}
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  background: var(--color-border);
+  border-radius: 3px;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  margin-top: -9px;
+  cursor: pointer;
+  border: 2px solid var(--color-bg);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  cursor: pointer;
+  border: 2px solid var(--color-bg);
+}
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent) 40%, transparent);
+}
+input[type="range"]:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent) 40%, transparent);
+}
+
+/* Subtle scrollbar in the dark surface. */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 8px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--color-fg-faint);
+}

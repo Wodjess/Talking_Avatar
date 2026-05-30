@@ -1,0 +1,15 @@
+.git
+.gitignore
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+data/audio/*
+data/video/*
+data/uploads/*
+models/
+tests/
+examples/
+*.md
+.DS_Store
