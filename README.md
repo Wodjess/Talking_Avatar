@@ -4,9 +4,9 @@ Backend сервис, который из текста генерирует ко
 
 ## Демо
 
-<video src="https://github.com/Wodjess/Talking_Avatar/raw/main/examples/sample.mp4" controls width="640" muted></video>
+![demo](examples/sample.gif)
 
-Если плеер не отобразился: [скачать examples/sample.mp4](examples/sample.mp4).
+Полное видео с аудио: [examples/sample.mp4](examples/sample.mp4).
 
 ## Что было сделано
 
@@ -21,7 +21,8 @@ Backend сервис, который из текста генерирует ко
 6. Защита от повторной генерации одинакового запроса (дедупликация по SHA-256 хешу всех входов, включая выбранный движок и настройки).
 7. Валидация входного текста и ограничение длины видео до 600 символов, чтобы не ждать долгой генерации.
 8. Возможность выбрать своего аватара (загрузка изображения) или загрузить семпл голоса для клонирования через XTTS.
-9. Docker контейнеры, примеры API запросов (input/output) и вся документация в репозитории.
+9. Структурированное логирование с проброской `job_id` через все стадии пайплайна; статус и stage пишутся на job hash в Redis, видны через `GET /jobs/{id}` и `docker compose logs -f worker`.
+10. Docker контейнеры, примеры API запросов (input/output) и вся документация в репозитории.
 
 ## Стек
 
@@ -46,15 +47,17 @@ Backend сервис, который из текста генерирует ко
 
 ### Шаг 1. Базовые зависимости
 
+На стоковой Ubuntu 24.04 `apt upgrade` запустит интерактивный `needrestart`, поэтому отключаем его и `DEBIAN_FRONTEND` сразу:
+
 ```bash
-sudo apt update
-sudo apt upgrade -y
-sudo apt install -y curl ca-certificates gnupg lsb-release git
+sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt update
+sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt upgrade -y
+sudo apt install -y curl ca-certificates gnupg lsb-release git ubuntu-drivers-common linux-headers-$(uname -r)
 ```
 
 ### Шаг 2. NVIDIA драйвер
 
-Для работы SadTalker, XTTS и GFPGAN нужна NVIDIA видеокарта. Установить open-kernel драйвер из официального репозитория Ubuntu:
+Для работы SadTalker, XTTS и GFPGAN нужна NVIDIA видеокарта. Установить рекомендованный драйвер:
 
 ```bash
 sudo ubuntu-drivers install
@@ -116,15 +119,18 @@ sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
 ### Шаг 5. Клон репозитория
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/talking-avatar.git
-cd talking-avatar
+git clone https://github.com/Wodjess/Talking_Avatar.git
+cd Talking_Avatar
 ```
 
 ### Шаг 6. Конфигурация
 
 ```bash
 cp .env.example .env
+mkdir -p ui-dist
 ```
+
+Каталог `ui-dist` должен существовать заранее, потому что `docker-compose.yml` биндит его в API контейнер. Пока он пуст, ручка `/ui/` будет отдавать 404, но Swagger и API работают независимо. Содержимое появляется на Шаге 10.
 
 Минимально для качественного результата откройте `.env` и установите:
 
@@ -183,12 +189,13 @@ sudo apt install -y nodejs npm
 cd frontend
 npm install
 npm run build
-cp -r dist ../ui-dist
 cd ..
+rm -rf ui-dist
+cp -r frontend/dist ui-dist
 docker compose restart api
 ```
 
-После этого `http://localhost:8000/ui/` отдаёт собранный SPA.
+Каталог `./ui-dist` биндится в API контейнер по пути `/app/static/ui` (см. `docker-compose.yml`), поэтому никакой пересборки образа не нужно. После рестарта `http://localhost:8000/ui/` отдаёт собранный SPA.
 
 ## API примеры
 

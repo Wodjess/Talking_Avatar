@@ -23,6 +23,9 @@ services:
       - redis
     volumes:
       - data:/app/data
+      # SPA bind mount: vite build dist is copied to ./ui-dist on the host,
+      # served by FastAPI at /ui/ (см. README Шаг 10).
+      - ./ui-dist:/app/static/ui:ro
     restart: unless-stopped
     # F1 LLM-Arena O6: a hung lifespan (Redis-disconnect, blocked import) is
     # invisible to `restart: unless-stopped` without an explicit healthcheck.
