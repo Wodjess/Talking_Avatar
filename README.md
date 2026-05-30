@@ -4,7 +4,9 @@ Backend сервис, который из текста генерирует ко
 
 ## Демо
 
-Готовый пример с lip-sync: [examples/sample.mp4](examples/sample.mp4).
+<video src="https://github.com/Wodjess/Talking_Avatar/raw/main/examples/sample.mp4" controls width="640" muted></video>
+
+Если плеер не отобразился: [скачать examples/sample.mp4](examples/sample.mp4).
 
 ## Что было сделано
 
