@@ -171,33 +171,65 @@ export default function App() {
         setVoice(voicesRes.value.default_ru)
       }
 
-      // Hydrate queue from localStorage; only drop rows on real 404s
-      // (TTL'd / DELETE'd elsewhere). Network failures or 5xx are TRANSIENT
-      // and must NOT erase the persisted state — C2.
+      // Hydrate queue from TWO sources:
+      //   1. localStorage (preserves _form: text/language/voice/avatar_id used
+      //      for Retry/regenerate even after refresh).
+      //   2. GET /jobs from backend (recovers done jobs when localStorage is
+      //      empty — incognito, cleared cookies, different browser).
+      // Backend is the source of truth for which jobs still exist; localStorage
+      // is the source of truth for original form values. Per-id fetch only on
+      // 404 drops the row; transient failures keep a queued shell so the next
+      // poll can refresh.
       const persisted = loadQueue()
-      if (persisted.length > 0) {
-        const results = await Promise.allSettled(
-          persisted.map((p) => api.job(p.job_id)),
-        )
+      const persistedMap = new Map(persisted.map((p) => [p.job_id, p._form]))
+
+      let serverIds: string[] = []
+      try {
+        const list = await api.listJobs({ limit: 100 })
         if (cancelled) return
-        const hydrated: QueueRow[] = persisted
-          .map((p, i): QueueRow | null => {
+        serverIds = list.jobs.map((j) => j.job_id)
+      } catch {
+        // Transient list failure: fall back to localStorage-only hydrate.
+      }
+
+      const allIds = Array.from(
+        new Set<string>([...persistedMap.keys(), ...serverIds]),
+      )
+      if (allIds.length > 0) {
+        const results = await Promise.allSettled(allIds.map((id) => api.job(id)))
+        if (cancelled) return
+        const hydrated: QueueRow[] = allIds
+          .map((id, i): QueueRow | null => {
             const r = results[i]
+            const formFromStorage = persistedMap.get(id)
             if (r.status === 'fulfilled') {
-              return { ...r.value, _form: p._form }
+              const job = r.value
+              // Prefer localStorage _form (original user input). Fall back to
+              // server-persisted fields when localStorage was wiped — text /
+              // voice / language / avatar_id are persisted on the job hash and
+              // returned by api.job (the per-id endpoint does NOT scrub them,
+              // unlike the list endpoint).
+              const _form: QueueFormState = formFromStorage ?? {
+                text: job.text ?? '',
+                language: (job.language === 'en' ? 'en' : 'ru') as 'ru' | 'en',
+                voice: job.voice ?? '',
+                avatar_id: job.avatar_id ?? '',
+              }
+              return { ...job, _form }
             }
-            // Non-404 rejection: keep a placeholder shell so the next
-            // poll can refresh it; only DROP on confirmed 404.
             const reason = r.reason as ApiError | undefined
             if (reason?.status === 404) return null
+            // Transient (network / 5xx): preserve only if we have a form to
+            // show; otherwise drop the synthetic shell.
+            if (!formFromStorage) return null
             return {
-              job_id: p.job_id,
+              job_id: id,
               status: 'queued',
-              text: p._form.text,
-              language: p._form.language,
-              voice: p._form.voice,
-              avatar_id: p._form.avatar_id,
-              _form: p._form,
+              text: formFromStorage.text,
+              language: formFromStorage.language,
+              voice: formFromStorage.voice,
+              avatar_id: formFromStorage.avatar_id,
+              _form: formFromStorage,
             } as QueueRow
           })
           .filter((r): r is QueueRow => !!r)
@@ -1169,9 +1201,14 @@ const JobRow = memo(function JobRow({
         )}
         <button
           type="button"
-          aria-label={`Remove ${shortId(job.job_id)} from queue`}
+          aria-label={isFinalStatus(job.status) ? `Permanently delete ${shortId(job.job_id)}` : `Remove ${shortId(job.job_id)} from queue`}
+          title={isFinalStatus(job.status) ? 'Удалить навсегда (видео и метаданные с сервера)' : 'Убрать из очереди'}
           onClick={() => onDelete(job.job_id)}
-          className="text-(--color-fg-faint) hover:text-(--color-danger) opacity-0 group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100 transition-opacity"
+          className={
+            isFinalStatus(job.status)
+              ? 'text-(--color-fg-muted) hover:text-(--color-danger) transition-colors'
+              : 'text-(--color-fg-faint) hover:text-(--color-danger) opacity-0 group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100 transition-opacity'
+          }
         >
           <span aria-hidden="true">×</span>
         </button>
